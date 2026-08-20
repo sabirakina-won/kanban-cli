@@ -9,12 +9,10 @@ import (
 )
 
 type Task struct {
-	ID     int
-	Title  string
-	Status string
+	id     int
+	title  string
+	status string
 }
-
-const fileName = "tasks.txt"
 
 func main() {
 	if len(os.Args) > 1 {
@@ -33,19 +31,18 @@ func main() {
 		printMenu()
 		choice := readLine(reader)
 
-		switch choice {
-		case "1":
+		if choice == "1" {
 			createTask(&tasks, reader)
-		case "2":
-			markDone(&tasks, reader)
-		case "3":
-			deleteTask(&tasks, reader)
-		case "4":
+		} else if choice == "2" {
+			finishTask(&tasks, reader)
+		} else if choice == "3" {
+			removeTask(&tasks, reader)
+		} else if choice == "4" {
 			printTasks(tasks)
-		case "5":
+		} else if choice == "5" {
 			fmt.Println("Работа программы завершена.")
 			return
-		default:
+		} else {
 			fmt.Println("Неверный ввод. Введите число от 1 до 5.")
 		}
 	}
@@ -62,18 +59,18 @@ func printMenu() {
 }
 
 func printHelp() {
-	fmt.Println(`Kanban CLI — консольный менеджер задач в интерактивном режиме.
-
-Использование:
-  go run main.go         Запуск интерактивного меню
-  go run main.go --help  Показать эту справку
-
-Доступные команды в меню:
-  1. Создать таску          — добавляет новую задачу (TODO)
-  2. Пометить выполненным   — переводит задачу по ID в статус DONE
-  3. Удалить таску          — удаляет задачу по ID
-  4. Все таски              — показывает доску задач
-  5. Завершить работу       — закрывает программу`)
+	fmt.Println("Kanban CLI — консольный менеджер задач в интерактивном режиме.")
+	fmt.Println()
+	fmt.Println("Использование:")
+	fmt.Println("  go run main.go         Запуск интерактивного меню")
+	fmt.Println("  go run main.go --help  Показать эту справку")
+	fmt.Println()
+	fmt.Println("Доступные команды в меню:")
+	fmt.Println("  1. Создать таску          — добавляет новую задачу (TODO)")
+	fmt.Println("  2. Пометить выполненным   — переводит задачу по ID в статус DONE")
+	fmt.Println("  3. Удалить таску          — удаляет задачу по ID")
+	fmt.Println("  4. Все таски              — показывает доску задач")
+	fmt.Println("  5. Завершить работу       — закрывает программу")
 }
 
 func readLine(reader *bufio.Reader) string {
@@ -89,78 +86,93 @@ func createTask(tasks *[]Task, reader *bufio.Reader) {
 		fmt.Println("Error: название не может быть пустым.")
 		return
 	}
+
 	if strings.Contains(title, ";") {
 		fmt.Println("Error: название не может содержать символ ;")
 		return
 	}
 
-	*tasks = append(*tasks, Task{
-		ID:     nextID(*tasks),
-		Title:  title,
-		Status: "TODO",
-	})
+	newTask := Task{}
+	newTask.id = getNewID(*tasks)
+	newTask.title = title
+	newTask.status = "TODO"
+
+	*tasks = append(*tasks, newTask)
 	saveTasks(*tasks)
 	fmt.Println("Задача создана.")
 }
 
-func markDone(tasks *[]Task, reader *bufio.Reader) {
+func finishTask(tasks *[]Task, reader *bufio.Reader) {
 	id, ok := readID(reader)
 	if !ok {
 		return
 	}
 
-	for i := range *tasks {
-		if (*tasks)[i].ID == id {
-			if (*tasks)[i].Status == "DONE" {
-				fmt.Printf("Error: задача %d уже выполнена.\n", id)
-				return
-			}
-			(*tasks)[i].Status = "DONE"
-			saveTasks(*tasks)
-			fmt.Println("Задача отмечена как выполненная.")
-			return
-		}
+	index := findTask(*tasks, id)
+	if index == -1 {
+		fmt.Printf("Error: задача с ID %d не найдена.\n", id)
+		return
 	}
 
-	fmt.Printf("Error: задача с ID %d не найдена.\n", id)
+	if (*tasks)[index].status == "DONE" {
+		fmt.Printf("Error: задача %d уже выполнена.\n", id)
+		return
+	}
+
+	(*tasks)[index].status = "DONE"
+	saveTasks(*tasks)
+	fmt.Println("Задача отмечена как выполненная.")
 }
 
-func deleteTask(tasks *[]Task, reader *bufio.Reader) {
+func removeTask(tasks *[]Task, reader *bufio.Reader) {
 	id, ok := readID(reader)
 	if !ok {
 		return
 	}
 
-	for i, task := range *tasks {
-		if task.ID == id {
-			*tasks = append((*tasks)[:i], (*tasks)[i+1:]...)
-			saveTasks(*tasks)
-			fmt.Println("Задача удалена.")
-			return
-		}
+	index := findTask(*tasks, id)
+	if index == -1 {
+		fmt.Printf("Error: задача с ID %d не найдена.\n", id)
+		return
 	}
 
-	fmt.Printf("Error: задача с ID %d не найдена.\n", id)
+	*tasks = append((*tasks)[:index], (*tasks)[index+1:]...)
+	saveTasks(*tasks)
+	fmt.Println("Задача удалена.")
 }
 
 func readID(reader *bufio.Reader) (int, bool) {
 	fmt.Print("Введите ID задачи: ")
-	id, err := strconv.Atoi(readLine(reader))
+	text := readLine(reader)
+	id, err := strconv.Atoi(text)
+
 	if err != nil || id < 1 {
 		fmt.Println("Error: ID должен быть числом.")
 		return 0, false
 	}
+
 	return id, true
 }
 
-func nextID(tasks []Task) int {
-	max := 0
-	for _, task := range tasks {
-		if task.ID > max {
-			max = task.ID
+func findTask(tasks []Task, id int) int {
+	for i := 0; i < len(tasks); i++ {
+		if tasks[i].id == id {
+			return i
 		}
 	}
-	return max + 1
+	return -1
+}
+
+func getNewID(tasks []Task) int {
+	maxID := 0
+
+	for i := 0; i < len(tasks); i++ {
+		if tasks[i].id > maxID {
+			maxID = tasks[i].id
+		}
+	}
+
+	return maxID + 1
 }
 
 func printTasks(tasks []Task) {
@@ -172,45 +184,53 @@ func printTasks(tasks []Task) {
 	fmt.Println("+----+----------------------+-------------+")
 	fmt.Println("| ID | Title                | Status      |")
 	fmt.Println("+----+----------------------+-------------+")
-	for _, task := range tasks {
-		fmt.Printf("| %2d | %-20s | %-11s |\n", task.ID, shortTitle(task.Title), task.Status)
+
+	for i := 0; i < len(tasks); i++ {
+		fmt.Printf("| %2d | %-20s | %-11s |\n", tasks[i].id, tasks[i].title, tasks[i].status)
 	}
+
 	fmt.Println("+----+----------------------+-------------+")
 }
 
-func shortTitle(title string) string {
-	runes := []rune(title)
-	if len(runes) > 20 {
-		return string(runes[:17]) + "..."
-	}
-	return title
-}
-
 func loadTasks() []Task {
-	file, err := os.Open(fileName)
+	file, err := os.Open("tasks.txt")
 	if err != nil {
 		return []Task{}
 	}
 	defer file.Close()
 
-	var tasks []Task
+	tasks := []Task{}
 	scanner := bufio.NewScanner(file)
+
 	for scanner.Scan() {
-		parts := strings.SplitN(scanner.Text(), ";", 3)
-		if len(parts) != 3 {
+		line := scanner.Text()
+		parts := strings.SplitN(line, ";", 3)
+
+		if len(parts) < 3 {
 			continue
 		}
+
 		id, err := strconv.Atoi(parts[0])
-		if err != nil || id < 1 || (parts[1] != "TODO" && parts[1] != "DONE") {
+		if err != nil || id < 1 {
 			continue
 		}
-		tasks = append(tasks, Task{ID: id, Status: parts[1], Title: parts[2]})
+
+		if parts[1] != "TODO" && parts[1] != "DONE" {
+			continue
+		}
+
+		task := Task{}
+		task.id = id
+		task.status = parts[1]
+		task.title = parts[2]
+		tasks = append(tasks, task)
 	}
+
 	return tasks
 }
 
 func saveTasks(tasks []Task) {
-	file, err := os.Create(fileName)
+	file, err := os.Create("tasks.txt")
 	if err != nil {
 		fmt.Println("Error: не удалось сохранить задачи.")
 		return
@@ -218,8 +238,10 @@ func saveTasks(tasks []Task) {
 	defer file.Close()
 
 	writer := bufio.NewWriter(file)
-	for _, task := range tasks {
-		fmt.Fprintf(writer, "%d;%s;%s\n", task.ID, task.Status, task.Title)
+
+	for i := 0; i < len(tasks); i++ {
+		fmt.Fprintf(writer, "%d;%s;%s\n", tasks[i].id, tasks[i].status, tasks[i].title)
 	}
+
 	writer.Flush()
 }
